@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --color-fitness-black: #0a0a0a;
+  --color-fitness-dark: #1a1a1a;
+  --color-fitness-accent: #c1ff72;
+  --color-fitness-gray: #2d2d2d;
+}
+
+:root {
+  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    @apply bg-fitness-black text-white antialiased min-h-screen;
+  }
+
+  /* Custom scrollbar for that "premium" feel */
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-fitness-black;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-fitness-gray rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-fitness-accent/50;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-fitness-accent text-black font-bold py-3 px-6 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50;
+  }
+  
+  .card {
+    @apply bg-fitness-dark border border-fitness-gray rounded-2xl p-6;
+  }
+}
