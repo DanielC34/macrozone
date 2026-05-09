@@ -8,7 +8,7 @@ Built with Vite + React + TypeScript + Supabase + Tailwind CSS.
 
 The active application lives in [`vantage-web/`](./vantage-web/).
 
-## Getting Started
+## Getting Started..
 
 ```bash
 cd vantage-web
