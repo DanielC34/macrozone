@@ -6,6 +6,16 @@ import { MealMacroSummaryDto, CalculatedMacroDto } from '../dto/calculation.dto'
 import { MealLogDto } from '../dto/persistence.dto';
 
 /**
+ * Standard structured response for service boundaries.
+ */
+export interface ServiceResult<T> {
+  success: boolean;
+  data: T;
+  error?: string;
+  meta?: any;
+}
+
+/**
  * Layer 1: LLM Extraction Service Interface
  */
 export interface ILLMExtractionService {
@@ -23,8 +33,8 @@ export interface IFoodResolutionService {
  * Layer 3: USDA Nutrition Service Interface
  */
 export interface IUSDAService {
-  getFoodData(fdcId: number): Promise<USDAFoodResponseDto>;
-  search(query: string): Promise<any>; // Raw USDA search results
+  getFoodData(fdcId: number): Promise<ServiceResult<USDAFoodResponseDto>>;
+  search(query: string): Promise<ServiceResult<USDAFoodResponseDto[]>>;
 }
 
 /**
@@ -39,8 +49,8 @@ export interface ICalculationService {
  * Layer 5: Persistence & Cache Service Interface
  */
 export interface IPersistenceService {
-  logMeal(meal: MealLogDto): Promise<void>;
-  cacheFoodMapping(phrase: string, fdcId: number): Promise<void>;
+  logMeal(meal: MealLogDto): Promise<ServiceResult<void>>;
+  cacheFoodMapping(phrase: string, fdcId: number): Promise<ServiceResult<void>>;
   getCachedMapping(phrase: string): Promise<number | null>;
   getHistory(userId: string): Promise<MealLogDto[]>;
 }

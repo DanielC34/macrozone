@@ -1,7 +1,7 @@
-import { IFoodResolutionService, IUSDAService } from '../../types/interfaces/services.interface';
-import { ExtractedFoodDto } from '../../types/dto/llm.dto';
-import { FoodResolutionResultDto, FoodCandidateDto, ResolvedFoodDto } from '../../types/dto/resolution.dto';
-import { USDAFoodResponseDto } from '../../types/dto/usda.dto';
+import { IFoodResolutionService, IUSDAService } from '../../../shared/types/interfaces/services.interface';
+import { ExtractedFoodDto } from '../../../shared/types/dto/llm.dto';
+import { FoodResolutionResultDto, FoodCandidateDto, ResolvedFoodDto } from '../../../shared/types/dto/resolution.dto';
+import { USDAFoodResponseDto } from '../../../shared/types/dto/usda.dto';
 
 /**
  * Layer 2: Food Resolution Service (Matching Engine)
@@ -23,20 +23,31 @@ export class FoodResolutionService implements IFoodResolutionService {
   async resolve(item: ExtractedFoodDto): Promise<FoodResolutionResultDto> {
     // Step 1: Normalize Input
     const normalizedName = this.normalize(item.food);
+    console.log(`[Trace][Step 2] Normalized Name: "${normalizedName}"`);
 
     // Step 2: Generate Search Queries
     const searchQueries = this.generateSearchQueries(normalizedName, item.modifiers);
+    console.log(`[Trace][Step 2] Expanded Queries:`, searchQueries);
 
     // Step 3: Candidate Retrieval
     const allCandidates: FoodCandidateDto[] = [];
     for (const query of searchQueries) {
-      const usdaResults = await this.usdaService.search(query);
+      console.log(`[Resolution] Searching USDA for: "${query}"...`);
+      const searchResult = await this.usdaService.search(query);
+      
+      if (!searchResult.success) {
+        console.error(`[Resolution] USDA Search failed for "${query}":`, searchResult.error);
+        continue;
+      }
+
+      const usdaResults = searchResult.data;
       
       // Convert raw USDA results to candidates
       const candidates = usdaResults.map((result: USDAFoodResponseDto) => 
-        this.createCandidate(result, normalizedName, item.modifiers)
+        this.createCandidate(result, normalizedName, item.modifiers || [], item)
       );
       
+      console.log(`[Resolution] Query "${query}" returned ${candidates.length} candidates.`);
       allCandidates.push(...candidates);
     }
 
@@ -69,6 +80,9 @@ export class FoodResolutionService implements IFoodResolutionService {
   private normalize(food: string): string {
     return food
       .toLowerCase()
+      .replace(/\d+/g, '') // Remove digits
+      .replace(/\b(of|with|and|a|an|the)\b/g, '') // Remove fillers
+      .replace(/\s+/g, ' ') // Collapse spaces
       .trim()
       .replace(/s$/, '') // Simple plural removal
       .replace(/ies$/, 'y'); // e.g. fries -> fry
@@ -97,39 +111,63 @@ export class FoodResolutionService implements IFoodResolutionService {
   private createCandidate(
     result: USDAFoodResponseDto, 
     normalizedInput: string, 
-    modifiers?: string[]
+    modifiers: string[],
+    originalQuery: ExtractedFoodDto
   ): FoodCandidateDto {
     let score = 0;
     const description = result.description.toLowerCase();
+    const dataType = (result as any).category || (result as any).dataType || '';
 
     // 1. Semantic Similarity (Basic string matching)
-    if (description === normalizedInput) score += 0.6;
-    else if (description.includes(normalizedInput)) score += 0.4;
+    if (description === normalizedInput) {
+      score += 0.6;
+    } else if (description.startsWith(normalizedInput)) {
+      score += 0.45;
+    } else if (description.includes(normalizedInput)) {
+      score += 0.3;
+    }
 
     // 2. Preparation/Modifier Match
-    if (modifiers) {
+    if (modifiers && modifiers.length > 0) {
       let modMatchCount = 0;
       for (const mod of modifiers) {
         if (description.includes(mod.toLowerCase())) {
           modMatchCount++;
         }
       }
-      score += (modMatchCount / modifiers.length) * 0.3;
+      score += (modMatchCount / modifiers.length) * 0.25;
     }
 
-    // 3. Category/Context (Simple heuristic for SR Legacy vs Survey)
-    // For MVP, we favor SR Legacy/Foundation data if available (simplified here)
-    if (description.includes('raw') && !modifiers?.includes('cooked')) {
-       // if user didn't specify prep, raw is often the base
-       score += 0.05;
+    // 3. Data Source Preference (The Reliability Rule)
+    if (dataType === 'Foundation' || dataType === 'SR Legacy') {
+      score += 0.2;
+    } else if (dataType === 'Branded') {
+      score -= 0.3;
+    } else if (dataType.includes('Survey')) {
+      score -= 0.1;
+    }
+
+    // 5. Unit-Weight Bonus (For discrete items like "2 eggs")
+    // If user provides a quantity but no unit, we prefer foods with specific serving weights (not 100g)
+    if (!originalQuery.unit && result.servingSize && result.servingSize !== 100) {
+      score += 0.1;
+    }
+
+    // 6. Prefix Bonus (Higher precision for starting matches)
+    if (description.startsWith(originalQuery.food.toLowerCase())) {
+      score += 0.1;
     }
 
     return {
       fdcId: result.fdcId,
       description: result.description,
-      relevanceScore: Math.min(score, 1.0),
+      relevanceScore: Math.max(0, Math.min(score, 1.0)),
       matchType: score > 0.8 ? 'exact' : score > 0.4 ? 'partial' : 'fuzzy',
-      category: (result as any).dataType // USDA data type as category
+      category: dataType,
+      nutrients: result.nutrients,
+      servingSize: result.servingSize,
+      servingSizeUnit: result.servingSizeUnit,
+      isPer100g: result.isPer100g
     };
   }
 

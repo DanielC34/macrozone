@@ -1,10 +1,8 @@
-import { Dashboard } from './features/dashboard/Dashboard'
+import { ChatPage } from './features/chat/ChatPage'
 
 function App() {
   return (
-    <main className="max-w-2xl mx-auto p-6">
-      <Dashboard />
-    </main>
+    <ChatPage />
   )
 }
 

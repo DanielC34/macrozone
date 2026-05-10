@@ -18,4 +18,5 @@ export interface USDAFoodResponseDto {
   servingSize: number;
   servingSizeUnit: string;
   baseUnit: string; // e.g., "100g" or "1 piece"
+  isPer100g: boolean;
 }
